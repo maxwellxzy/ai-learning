@@ -1,5 +1,6 @@
 # ---- 构建阶段 ----
 FROM node:20-alpine AS builder
+RUN apk add --no-cache git
 WORKDIR /app
 
 COPY package.json package-lock.json ./
