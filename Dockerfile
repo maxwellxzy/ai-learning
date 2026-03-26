@@ -3,10 +3,10 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN npm ci
 
 COPY . .
-RUN pnpm run build
+RUN npm run build
 
 # ---- 运行阶段 ----
 FROM nginx:alpine
