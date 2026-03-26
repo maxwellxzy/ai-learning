@@ -1,0 +1,15 @@
+node_modules
+.vitepress/cache
+.vitepress/dist
+.git
+.gitignore
+*.md
+.DS_Store
+*.log
+.gitea
+.vscode
+.idea
+.env
+.env.*
+screenshots
+.playwright-mcp

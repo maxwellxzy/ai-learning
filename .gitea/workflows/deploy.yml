@@ -1,0 +1,75 @@
+name: Deploy Frontend
+
+on:
+  push:
+    branches: [main]
+
+env:
+  APP_NAME: ai-learning
+  PORT: 4001
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ========== 构建 ==========
+      - name: Build image
+        run: |
+          docker build -t $APP_NAME:${{ gitea.sha }} .
+          docker tag $APP_NAME:${{ gitea.sha }} $APP_NAME:latest
+
+      # ========== 标记当前版本用于回滚 ==========
+      - name: Tag previous version
+        run: |
+          if docker inspect $APP_NAME:latest > /dev/null 2>&1; then
+            docker tag $APP_NAME:latest $APP_NAME:previous 2>/dev/null || true
+          fi
+
+      # ========== 停止旧容器 ==========
+      - name: Stop old container
+        run: |
+          docker stop $APP_NAME 2>/dev/null || true
+          docker rm $APP_NAME 2>/dev/null || true
+
+      # ========== 启动容器 ==========
+      - name: Start container
+        run: |
+          docker run -d \
+            --name $APP_NAME \
+            --restart unless-stopped \
+            -p 127.0.0.1:$PORT:80 \
+            $APP_NAME:latest
+
+      # ========== 验证 ==========
+      - name: Verify deployment
+        run: |
+          sleep 2
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:$PORT/)
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "Deployment successful!"
+          else
+            echo "::error::Frontend returned HTTP $HTTP_CODE"
+            docker logs $APP_NAME --tail 30
+
+            # 回滚
+            docker stop $APP_NAME 2>/dev/null || true
+            docker rm $APP_NAME 2>/dev/null || true
+            if docker inspect $APP_NAME:previous > /dev/null 2>&1; then
+              docker run -d --name $APP_NAME --restart unless-stopped \
+                -p 127.0.0.1:$PORT:80 $APP_NAME:previous
+              echo "Rolled back to previous version"
+            else
+              echo "::warning::No previous version for rollback (first deploy?)"
+            fi
+            exit 1
+          fi
+
+      # ========== 清理旧镜像 ==========
+      - name: Cleanup
+        run: |
+          docker images $APP_NAME --format '{{.Tag}}' | \
+            grep -v -E '^(latest|previous)$' | tail -n +3 | \
+            xargs -r -I {} docker rmi $APP_NAME:{} 2>/dev/null || true
+          docker image prune -f
